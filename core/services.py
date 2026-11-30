@@ -48,9 +48,18 @@ class UKPayrollCalculationService:
             )
         taxable_income = max(Decimal("0"), annual_income - personal_allowance)
         if uk_nation == "SCT":
+            fixed_taxable_boundaries = (
+                Decimal("3967"),
+                Decimal("16956"),
+                Decimal("31092"),
+                Decimal("62430"),
+            )
             bands = tuple(
-                (upper - personal_allowance if upper is not None else None, rate)
-                for upper, rate in cls.SCOTTISH_BANDS
+                (boundary, cls.SCOTTISH_BANDS[index][1])
+                for index, boundary in enumerate(fixed_taxable_boundaries)
+            ) + (
+                (Decimal("125140") - personal_allowance, Decimal("0.45")),
+                (None, Decimal("0.48")),
             )
         else:
             bands = (

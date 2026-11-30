@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from decimal import Decimal
 
 
@@ -93,7 +94,11 @@ class Payroll(models.Model):
         MONTHLY = "MONTHLY", "Monthly"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payrolls")
-    gross_pay = models.DecimalField(max_digits=10, decimal_places=2)
+    gross_pay = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0"))],
+    )
     tax_deduction = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     national_insurance = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     pension_cont = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
@@ -115,16 +120,37 @@ class Payroll(models.Model):
         return self.gross_pay - (self.tax_deduction + self.national_insurance + self.pension_cont)
 
     def save(self, *args, **kwargs):
-        from .services import UKPayrollCalculationService
+        update_fields = kwargs.get("update_fields")
+        if update_fields is None:
+            should_calculate = True
+        else:
+            update_fields = set(update_fields)
+            kwargs["update_fields"] = update_fields
+            calculation_inputs = {
+                "gross_pay",
+                "pay_frequency",
+                "uk_nation",
+                "tax_year",
+                "user",
+                "user_id",
+            }
+            should_calculate = bool(update_fields.intersection(calculation_inputs))
 
-        if not self.uk_nation:
-            self.uk_nation = self.user.uk_nation
-        self.tax_deduction, self.national_insurance = UKPayrollCalculationService.calculate(
-            gross_pay=self.gross_pay,
-            pay_frequency=self.pay_frequency,
-            uk_nation=self.uk_nation,
-            tax_year=self.tax_year,
-        )
+        if should_calculate:
+            from .services import UKPayrollCalculationService
+
+            if not self.uk_nation:
+                self.uk_nation = self.user.uk_nation
+                if update_fields is not None:
+                    update_fields.add("uk_nation")
+            self.tax_deduction, self.national_insurance = UKPayrollCalculationService.calculate(
+                gross_pay=self.gross_pay,
+                pay_frequency=self.pay_frequency,
+                uk_nation=self.uk_nation,
+                tax_year=self.tax_year,
+            )
+            if update_fields is not None:
+                update_fields.update({"tax_deduction", "national_insurance"})
         super().save(*args, **kwargs)
 
 

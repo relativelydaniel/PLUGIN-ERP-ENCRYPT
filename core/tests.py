@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -141,7 +142,7 @@ class ProposalWorkflowTests(TestCase):
         self.assertEqual(payroll.uk_nation, "ENG")
         self.assertEqual(payroll.tax_year, "2026/27")
         self.assertEqual(payroll.pay_frequency, Payroll.PayFrequency.MONTHLY)
-        self.assertEqual(payroll.tax_deduction, Decimal("390.00"))
+        self.assertEqual(payroll.tax_deduction, Decimal("390.50"))
         self.assertEqual(payroll.national_insurance, Decimal("156.16"))
 
     def test_scottish_payroll_uses_scottish_income_tax_bands(self):
@@ -153,6 +154,47 @@ class ProposalWorkflowTests(TestCase):
         )
         self.assertEqual(tax, Decimal("392.59"))
         self.assertEqual(national_insurance, Decimal("156.16"))
+
+    def test_scottish_tax_keeps_lower_band_boundaries_fixed_during_allowance_taper(self):
+        tax, _ = UKPayrollCalculationService.calculate(
+            gross_pay=Decimal("10000.00"),
+            pay_frequency=Payroll.PayFrequency.MONTHLY,
+            uk_nation="SCT",
+            tax_year="2026/27",
+        )
+        self.assertEqual(tax, Decimal("4519.34"))
+
+    def test_payroll_update_fields_recalculates_only_for_calculation_inputs(self):
+        payroll = Payroll.objects.create(user=self.creator, gross_pay=Decimal("3000.00"))
+        original_tax = payroll.tax_deduction
+        original_ni = payroll.national_insurance
+
+        payroll.gross_pay = Decimal("5000.00")
+        payroll.status = "PAID"
+        payroll.save(update_fields=["status"])
+        payroll.refresh_from_db()
+
+        self.assertEqual(payroll.gross_pay, Decimal("3000.00"))
+        self.assertEqual(payroll.tax_deduction, original_tax)
+        self.assertEqual(payroll.national_insurance, original_ni)
+
+        payroll.gross_pay = Decimal("4000.00")
+        payroll.save(update_fields=["gross_pay"])
+        payroll.refresh_from_db()
+        self.assertEqual(payroll.tax_deduction, Decimal("590.50"))
+        self.assertEqual(payroll.national_insurance, Decimal("236.16"))
+
+    def test_negative_pay_is_rejected_by_model_validation_and_service(self):
+        payroll = Payroll(user=self.creator, gross_pay=Decimal("-1.00"))
+        with self.assertRaises(DjangoValidationError):
+            payroll.full_clean()
+        with self.assertRaises(ValueError):
+            UKPayrollCalculationService.calculate(
+                gross_pay=Decimal("-1.00"),
+                pay_frequency=Payroll.PayFrequency.MONTHLY,
+                uk_nation="ENG",
+                tax_year="2026/27",
+            )
 
     def test_session_login_requires_a_csrf_token(self):
         client = APIClient(enforce_csrf_checks=True)
