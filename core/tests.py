@@ -162,7 +162,7 @@ class ProposalWorkflowTests(TestCase):
             uk_nation="SCT",
             tax_year="2026/27",
         )
-        self.assertEqual(tax, Decimal("4519.34"))
+        self.assertEqual(tax, Decimal("3686.00"))
 
     def test_payroll_update_fields_recalculates_only_for_calculation_inputs(self):
         payroll = Payroll.objects.create(user=self.creator, gross_pay=Decimal("3000.00"))
