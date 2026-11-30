@@ -118,8 +118,8 @@ Final Score: Type + Budget + Duration + Genre + Title (Ascending = Higher Priori
 
 ### Run locally
 
-1. Install Python dependencies with `pip install -r requirements.txt` and frontend dependencies with `cd frontend && npm install`.
-2. Configure `DJANGO_SECRET_KEY`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in the environment. The default database is PostgreSQL. Set `DJANGO_DEBUG=true` only for local development; set `DJANGO_SECURE_COOKIES=true` behind HTTPS in production.
+1. Copy `.env.example` to `.env`, then set your PostgreSQL connection values and a private `DJANGO_SECRET_KEY`. Django loads this file automatically. The default database engine is PostgreSQL, and `DB_SCHEMA` selects the schema used for Django tables.
+2. Install Python dependencies with `pip install -r requirements.txt` and frontend dependencies with `cd frontend && npm install`. Set `DJANGO_DEBUG=true` only for local development; set `DJANGO_SECURE_COOKIES=true` behind HTTPS in production.
 3. Apply the checked-in schema with `python manage.py migrate`.
 4. Create an initial administrator with `python manage.py createsuperuser`, assign a tenant and the `ADMIN` role in `/admin/`, then run `python manage.py runserver`.
 5. In another terminal run `cd frontend && npm run dev` for the React interface. The dev server proxies `/api` to Django.
