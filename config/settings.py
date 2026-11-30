@@ -1,13 +1,10 @@
 import os
-import re
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
-from dotenv import load_dotenv
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "unsafe-development-key-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 if not DEBUG and SECRET_KEY == "unsafe-development-key-change-me":
@@ -66,10 +63,6 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 db_engine = os.environ.get("DB_ENGINE", "django.db.backends.postgresql")
-db_schema = os.environ.get("DB_SCHEMA", "notation")
-if not re.fullmatch(r"[a-z_][a-z0-9_$]*", db_schema):
-    raise ImproperlyConfigured("DB_SCHEMA must be a lowercase PostgreSQL identifier.")
-
 if db_engine == "django.db.backends.sqlite3":
     DATABASES = {
         "default": {
@@ -81,15 +74,12 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": db_engine,
-            "NAME": os.environ.get("DB_NAME", "ENCRYPT_DB"),
+            "NAME": os.environ.get("DB_NAME", "ENCRYPT_INC"),
             "USER": os.environ.get("DB_USER", "postgres"),
             "PASSWORD": os.environ.get("DB_PASSWORD", "Geskamii0755post"),
             "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
             "PORT": os.environ.get("DB_PORT", "5432"),
             "CONN_MAX_AGE": 60,
-            "OPTIONS": {
-                "options": f"-c search_path={db_schema},public",
-            },
         }
     }
 

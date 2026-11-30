@@ -119,12 +119,11 @@ Final Score: Type + Budget + Duration + Genre + Title (Ascending = Higher Priori
 ### Run locally
 
 1. Install Python dependencies with `pip install -r requirements.txt` and frontend dependencies with `cd frontend && npm install`.
-2. Copy `.env.example` to `.env` and set your PostgreSQL password and a generated `DJANGO_SECRET_KEY`. The local defaults target database `ENCRYPT_DB` and schema `notation`; PostgreSQL schemas are case-sensitive when quoted. The `.env` file is loaded by Django and is ignored by Git. Keep `DJANGO_DEBUG=true` for local development only; set `DJANGO_SECURE_COOKIES=true` behind HTTPS in production.
-3. Ensure the `notation` schema exists in `ENCRYPT_DB` and the configured database user has permission to create tables there. Django uses `notation,public` as the PostgreSQL search path.
-4. Apply the checked-in schema with `python manage.py migrate`.
-5. Create an initial administrator with `python manage.py createsuperuser`, assign a tenant and the `ADMIN` role in `/admin/`, then run `python manage.py runserver`.
-6. In another terminal run `cd frontend && npm run dev` for the React interface. The dev server proxies `/api` to Django.
-7. Run the separate terminal interface with `python main.py` or `python manage.py cli`.
+2. Configure `DJANGO_SECRET_KEY`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in the environment. The default database is PostgreSQL. Set `DJANGO_DEBUG=true` only for local development; set `DJANGO_SECURE_COOKIES=true` behind HTTPS in production.
+3. Apply the checked-in schema with `python manage.py migrate`.
+4. Create an initial administrator with `python manage.py createsuperuser`, assign a tenant and the `ADMIN` role in `/admin/`, then run `python manage.py runserver`.
+5. In another terminal run `cd frontend && npm run dev` for the React interface. The dev server proxies `/api` to Django.
+6. Run the separate terminal interface with `python main.py` or `python manage.py cli`.
 
 ### Proposal API
 
