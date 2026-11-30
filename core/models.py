@@ -15,7 +15,7 @@ class User(AbstractUser):
     class Role(models.TextChoices):
         ADMIN = 'ADMIN', 'Admin / In-house Head'
         CREATOR = 'CREATOR', 'Talent / Creator'
-        FREELANCER = 'FREELANCER', 'Talent / Freelancer'
+        EMPLOYEE = 'EMPLOYEE', 'Periodic Employee / Rotating Subcontractor'
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name="users")
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.FREELANCER)
@@ -23,7 +23,8 @@ class User(AbstractUser):
 
     def clean(self):
         super().clean()
-        if self.role == self.Role.ADMIN and self.tenant and not self.email.endswith(self.tenant.domain_restriction):
+        domain = self.tenant.domain_restriction.lstrip("@").lower() if self.tenant else ""
+        if self.role == self.Role.ADMIN and domain and not self.email.lower().endswith(f"@{domain}"):
             raise ValidationError(f"Admins for this tenant must use @{self.tenant.domain_restriction}")
 
 class Project(models.Model):
@@ -51,25 +52,46 @@ class Pod(models.Model):
     projects = models.ManyToManyField(Project, related_name="pod_assignments")
 
 class Proposal(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="proposals")
-    title = models.CharField(max_length=255)
+    title = models.CharField(max_length=60)
     project_type = models.CharField(max_length=50)
     genre = models.CharField(max_length=50)
     duration = models.IntegerField(help_text="Duration in months")
     description = models.TextField(max_length=250)
     est_budget = models.DecimalField(max_digits=12, decimal_places=2)
     submitted_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="proposals")
-    status = models.CharField(max_length=20, default="PENDING")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    approved_project = models.OneToOneField(
+        Project, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="source_proposal",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
-# core/models.py additions
+    def clean(self):
+        super().clean()
+        if self.tenant_id and self.submitted_by_id and self.submitted_by.tenant_id != self.tenant_id:
+            raise ValidationError("The submitter and proposal must belong to the same tenant.")
+
 
 class Payroll(models.Model):
+    class PayFrequency(models.TextChoices):
+        WEEKLY = "WEEKLY", "Weekly"
+        MONTHLY = "MONTHLY", "Monthly"
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payrolls")
     gross_pay = models.DecimalField(max_digits=10, decimal_places=2)
-    tax_deduction = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-    national_insurance = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
-    pension_cont = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    tax_deduction = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    national_insurance = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    pension_cont = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    tax_jurisdiction = models.CharField(max_length=2, default="GB")
+    pay_frequency = models.CharField(
+        max_length=10, choices=PayFrequency.choices, default=PayFrequency.MONTHLY,
+    )
     status = models.CharField(max_length=20, default="PENDING")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -77,7 +99,9 @@ class Payroll(models.Model):
     def net_pay(self):
         return self.gross_pay - (self.tax_deduction + self.national_insurance + self.pension_cont)
 
+
 class AuditLog(models.Model):
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name="audit_logs")
     project = models.ForeignKey(Project, on_delete=models.CASCADE, null=True, blank=True)
     change_type = models.CharField(max_length=50)
     old_value = models.TextField(blank=True, null=True)

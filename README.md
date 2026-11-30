@@ -98,35 +98,44 @@ Final Score: Type + Budget + Duration + Genre + Title (Ascending = Higher Priori
 
 ## Phase 2: Production MVP (v1) - Django Based System
 
-**Status**: DEVELOPING (merging old + new system)
+**Status**: Django API and React proposal workflow implemented
 
 
 **Technology Stack**
-- Backend: Python, PGSQL, TS
-- Libraries: Pytest, Django, Faker, asyncio
-- Interface: Command-line terminal
-- Frontend: HTML Triad; Tailwind CSS, React 
+- Backend: Django, Django REST Framework, PostgreSQL
+- CLI: Django management command, sharing the Django models and services
+- Frontend: React, Vite, Tailwind CSS
+- Authentication: Django sessions, CSRF protection, secure-cookie production setting, PBKDF2
 
-**Core Features (DECOUPLED)**
-- Plugin + Microkernel Architecture via Decoupling
-- In house Insurance
-- Financial Ledger
-- International Talent + Ops
+**Core Features**
+- Tenant-scoped proposal submission, filtering, scoring, review, and project approval
+- On-demand priority-score endpoint for hover reveal; scores are not returned in the queue
+- Periodic employees (rotating subcontractors) replace the freelancer role
+- Payroll records default to the UK (`GB`) jurisdiction and monthly pay frequency
+- PostgreSQL is the default database; Django ORM and a tenant-scoped DAO isolate records
 
 ## 💻 Implementation / Simulation Guide
 
-TBD - Interactive Lens (ROLEPLAY)
-encrypt_backend/
-├── encrypt/                # Django Settings
-│   ├── settings.py         # Points to Cloud PGSQL url
-│   └── urls.py             # Routes to core.urls
-└── core/                   # The ONLY app you need
-    ├── models.py           # Project, Proposal, Ledger (No bloated auth/user profiles)
-    ├── plugins/            # Your Microkernel Engines
-    │   ├── heapq_queue.py  # Priority Queue math
-    │   └── waterfall.py    # PostgreSQL SELECT FOR UPDATE math
-    ├── views.py            # The Lens Dispatcher (only 2-3 endpoints)
-    └── urls.py             # /api/simulate-lens/
+### Run locally
+
+1. Install Python dependencies with `pip install -r requirements.txt` and frontend dependencies with `cd frontend && npm install`.
+2. Configure `DJANGO_SECRET_KEY`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in the environment. The default database is PostgreSQL. Set `DJANGO_DEBUG=true` only for local development; set `DJANGO_SECURE_COOKIES=true` behind HTTPS in production.
+3. Run `python manage.py makemigrations core` once for a fresh checkout, then `python manage.py migrate`.
+4. Create an initial administrator with `python manage.py createsuperuser`, assign a tenant and the `ADMIN` role in `/admin/`, then run `python manage.py runserver`.
+5. In another terminal run `cd frontend && npm run dev` for the React interface. The dev server proxies `/api` to Django.
+6. Run the separate terminal interface with `python main.py` or `python manage.py cli`.
+
+### Proposal API
+
+- `POST /api/proposals/submit/` — authenticated tenant member submission.
+- `GET /api/proposals/queue/` — tenant-admin queue; supports `project_type`, `genre`, `status`, `submitted_by`, `created_after`, and `created_before` filters.
+- `GET /api/proposals/<id>/priority/` — tenant-admin score reveal, called by the frontend on hover/focus.
+- `POST /api/proposals/<id>/review/` — approve/reject; approval creates the tenant project in the same transaction.
+- `GET /api/auth/csrf/`, `POST /api/auth/login/`, `GET /api/auth/me/`, and `POST /api/auth/logout/` — session-auth flow.
+
+The queue uses a max-priority heap (negative score plus a stable counter). Scores start at 100 and apply project-type deductions (TV, Video, Film), budget, duration, genre, and title-length adjustments. Proposal budgets are checked against the maximum existing project budget cap for that tenant. The CLI intentionally displays scores; the web queue reveals them only when hovered or keyboard-focused.
+
+Payroll stores a `GB` tax-jurisdiction default, but it does not calculate PAYE or National Insurance automatically. UK tax amounts vary by tax year, region, pay frequency, and employee circumstances; configure and validate those statutory rules before using this for payroll.
 
 
 ---

@@ -1,51 +1,141 @@
+from decimal import Decimal
+
 from django.test import TestCase
-import unittest
-from types import SimpleNamespace
+from rest_framework.test import APIClient
+
+from .models import Payroll, Project, Proposal, Tenant, User
+from .services import ProposalPriorityService
 
 
-class ManagementSystemTests(unittest.TestCase):
-    def test_resolve_current_username_prefers_current_user_without_username_attribute(self):
-        engine = ManagementSystem("dummy.db")
-        engine.current_user = "acronims"
-
-        self.assertEqual(engine.get_current_username(), "acronims")
-
-    def test_resolve_current_username_falls_back_when_no_user_is_set(self):
-        engine = ManagementSystem("dummy.db")
-
-        self.assertEqual(engine.get_current_username(), "Unknown")
-
-    def test_priority_score_prefers_tv_over_video_and_film(self):
-        engine = ManagementSystem("dummy.db")
-
-        tv_proposal = SimpleNamespace(
-            title="The Launch",
-            project_type="TV series",
-            genre="Drama",
-            duration=3,
-            budget=50000,
-            description="A strong pilot",
+class ProposalWorkflowTests(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name="Encrypt", domain_restriction="encrypt.com")
+        self.other_tenant = Tenant.objects.create(name="Other", domain_restriction="other.com")
+        self.admin = User.objects.create_user(
+            username="admin",
+            email="admin@encrypt.com",
+            password="Secure-test-password-9",
+            tenant=self.tenant,
+            role=User.Role.ADMIN,
         )
-        video_proposal = SimpleNamespace(
-            title="Short Promo",
-            project_type="Video",
-            genre="Comedy",
-            duration=2,
-            budget=40000,
-            description="A short-form piece",
+        self.creator = User.objects.create_user(
+            username="creator",
+            password="Secure-test-password-9",
+            tenant=self.tenant,
+            role=User.Role.CREATOR,
         )
-        film_proposal = SimpleNamespace(
-            title="A Very Long Film Title That Should Score Lower",
-            project_type="Film",
-            genre="Action",
-            duration=6,
-            budget=80000,
-            description="A long feature",
+        self.other_admin = User.objects.create_user(
+            username="other-admin",
+            password="Secure-test-password-9",
+            tenant=self.other_tenant,
+            role=User.Role.ADMIN,
         )
+        self.client = APIClient()
 
-        self.assertGreater(engine.priority_score(tv_proposal), engine.priority_score(video_proposal))
-        self.assertGreater(engine.priority_score(video_proposal), engine.priority_score(film_proposal))
+    def create_proposal(self, tenant=None, submitted_by=None, **overrides):
+        defaults = {
+            "tenant": tenant or self.tenant,
+            "submitted_by": submitted_by or self.creator,
+            "title": "New Series",
+            "project_type": "tv",
+            "genre": "Drama",
+            "duration": 6,
+            "description": "A proposal",
+            "est_budget": Decimal("80000.00"),
+        }
+        defaults.update(overrides)
+        return Proposal.objects.create(**defaults)
 
+    def test_priority_queue_prefers_tv_and_uses_heap_for_order(self):
+        tv = self.create_proposal(title="TV", project_type="tv")
+        video = self.create_proposal(title="Video", project_type="video")
+        film = self.create_proposal(title="Film", project_type="film")
 
-if __name__ == "__main__":
-    unittest.main()
+        self.assertGreater(
+            ProposalPriorityService.calculate_priority_score(tv),
+            ProposalPriorityService.calculate_priority_score(video),
+        )
+        self.assertGreater(
+            ProposalPriorityService.calculate_priority_score(video),
+            ProposalPriorityService.calculate_priority_score(film),
+        )
+        queue = ProposalPriorityService.get_priority_queue(self.tenant)
+        self.assertEqual([item["title"] for item in queue], ["TV", "Video", "Film"])
+
+    def test_proposal_submit_enforces_project_budget_limit(self):
+        self.client.force_authenticate(self.creator)
+        Project.objects.create(
+            tenant=self.tenant,
+            title="Approved project",
+            budget_cap=Decimal("10000"),
+        )
+        response = self.client.post(
+            "/api/proposals/submit/",
+            {
+                "title": "Over budget",
+                "project_type": "tv",
+                "genre": "Drama",
+                "duration": 3,
+                "description": "Too expensive",
+                "est_budget": "10001",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Proposal.objects.exists())
+
+    def test_queue_hides_score_and_foreign_tenant_proposals(self):
+        own_proposal = self.create_proposal()
+        self.create_proposal(
+            tenant=self.other_tenant,
+            submitted_by=self.other_admin,
+            title="Private proposal",
+        )
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.get("/api/proposals/queue/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data["results"]], [own_proposal.pk])
+        self.assertNotIn("priority_score", response.data["results"][0])
+
+        foreign_score = self.client.get(
+            f"/api/proposals/{Proposal.objects.get(title='Private proposal').pk}/priority/"
+        )
+        self.assertEqual(foreign_score.status_code, 404)
+
+    def test_priority_score_is_revealed_only_by_scoped_endpoint(self):
+        proposal = self.create_proposal()
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.get(f"/api/proposals/{proposal.pk}/priority/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("priority_score", response.data)
+
+    def test_approval_creates_tenant_project_once(self):
+        proposal = self.create_proposal()
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.post(
+            f"/api/proposals/{proposal.pk}/review/",
+            {"decision": Proposal.Status.APPROVED},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        proposal.refresh_from_db()
+        project = Project.objects.get(pk=response.data["project_id"])
+        self.assertEqual(proposal.status, Proposal.Status.APPROVED)
+        self.assertEqual(project.tenant, self.tenant)
+        self.assertEqual(project.budget_cap, proposal.est_budget)
+
+        duplicate = self.client.post(
+            f"/api/proposals/{proposal.pk}/review/",
+            {"decision": Proposal.Status.APPROVED},
+            format="json",
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(Project.objects.filter(tenant=self.tenant).count(), 1)
+
+    def test_payroll_defaults_to_uk_jurisdiction(self):
+        payroll = Payroll.objects.create(user=self.creator, gross_pay=Decimal("1000.00"))
+        self.assertEqual(payroll.tax_jurisdiction, "GB")
+        self.assertEqual(payroll.pay_frequency, Payroll.PayFrequency.MONTHLY)

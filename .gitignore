@@ -6,9 +6,11 @@
 
 # Ignore MERN scraps
 index.txt
-settings.py
 EI_MVP_Checklist.md
 
 # Ignore Python cache
 __pycache__/
 tests/
+node_modules/
+frontend/dist/
+db.sqlite3
