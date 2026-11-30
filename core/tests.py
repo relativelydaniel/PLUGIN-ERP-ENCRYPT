@@ -4,7 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from .models import Payroll, Project, Proposal, Tenant, User
-from .services import ProposalPriorityService
+from .services import ProposalPriorityService, UKPayrollCalculationService
 
 
 class ProposalWorkflowTests(TestCase):
@@ -136,9 +136,23 @@ class ProposalWorkflowTests(TestCase):
         self.assertEqual(Project.objects.filter(tenant=self.tenant).count(), 1)
 
     def test_payroll_defaults_to_uk_jurisdiction(self):
-        payroll = Payroll.objects.create(user=self.creator, gross_pay=Decimal("1000.00"))
+        payroll = Payroll.objects.create(user=self.creator, gross_pay=Decimal("3000.00"))
         self.assertEqual(payroll.tax_jurisdiction, "GB")
+        self.assertEqual(payroll.uk_nation, "ENG")
+        self.assertEqual(payroll.tax_year, "2026/27")
         self.assertEqual(payroll.pay_frequency, Payroll.PayFrequency.MONTHLY)
+        self.assertEqual(payroll.tax_deduction, Decimal("390.00"))
+        self.assertEqual(payroll.national_insurance, Decimal("156.16"))
+
+    def test_scottish_payroll_uses_scottish_income_tax_bands(self):
+        tax, national_insurance = UKPayrollCalculationService.calculate(
+            gross_pay=Decimal("3000.00"),
+            pay_frequency=Payroll.PayFrequency.MONTHLY,
+            uk_nation="SCT",
+            tax_year="2026/27",
+        )
+        self.assertEqual(tax, Decimal("392.59"))
+        self.assertEqual(national_insurance, Decimal("156.16"))
 
     def test_session_login_requires_a_csrf_token(self):
         client = APIClient(enforce_csrf_checks=True)

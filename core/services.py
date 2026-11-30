@@ -1,10 +1,88 @@
 # core/services.py - business and algo logic
 import heapq
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.db import transaction
 from django.db.models import Max
 
 from .dao.proposals import ProposalDAO
 from .models import AuditLog, Project, Proposal
+
+
+class UKPayrollCalculationService:
+    PERSONAL_ALLOWANCE = Decimal("12570")
+    ALLOWANCE_TAPER_START = Decimal("100000")
+    SCOTTISH_BANDS = (
+        (Decimal("16537"), Decimal("0.19")),
+        (Decimal("29526"), Decimal("0.20")),
+        (Decimal("43662"), Decimal("0.21")),
+        (Decimal("75000"), Decimal("0.42")),
+        (Decimal("125140"), Decimal("0.45")),
+        (None, Decimal("0.48")),
+    )
+
+    @classmethod
+    def calculate(cls, gross_pay, pay_frequency, uk_nation, tax_year):
+        if tax_year != "2026/27":
+            raise ValueError(f"Unsupported UK tax year: {tax_year}")
+        gross = Decimal(gross_pay)
+        if gross < 0:
+            raise ValueError("Gross pay cannot be negative.")
+        if pay_frequency == "WEEKLY":
+            periods = 52
+            ni_primary_threshold = Decimal("242")
+            ni_upper_earnings_limit = Decimal("967")
+        elif pay_frequency == "MONTHLY":
+            periods = 12
+            ni_primary_threshold = Decimal("1048")
+            ni_upper_earnings_limit = Decimal("4189")
+        else:
+            raise ValueError(f"Unsupported pay frequency: {pay_frequency}")
+
+        annual_income = gross * periods
+        personal_allowance = cls.PERSONAL_ALLOWANCE
+        if annual_income > cls.ALLOWANCE_TAPER_START:
+            personal_allowance = max(
+                Decimal("0"),
+                personal_allowance - (annual_income - cls.ALLOWANCE_TAPER_START) / 2,
+            )
+        taxable_income = max(Decimal("0"), annual_income - personal_allowance)
+        if uk_nation == "SCT":
+            bands = tuple(
+                (upper - personal_allowance if upper is not None else None, rate)
+                for upper, rate in cls.SCOTTISH_BANDS
+            )
+        else:
+            bands = (
+                (Decimal("37700"), Decimal("0.20")),
+                (Decimal("125140") - personal_allowance, Decimal("0.40")),
+                (None, Decimal("0.45")),
+            )
+
+        annual_tax = Decimal("0")
+        lower_limit = Decimal("0")
+        for upper_limit, rate in bands:
+            band_income = (
+                max(Decimal("0"), taxable_income - lower_limit)
+                if upper_limit is None
+                else max(Decimal("0"), min(taxable_income, upper_limit) - lower_limit)
+            )
+            annual_tax += band_income * rate
+            if upper_limit is None or taxable_income <= upper_limit:
+                break
+            lower_limit = upper_limit
+
+        ni_at_main_rate = max(
+            Decimal("0"),
+            min(gross, ni_upper_earnings_limit) - ni_primary_threshold,
+        )
+        ni_above_upper_limit = max(Decimal("0"), gross - ni_upper_earnings_limit)
+        national_insurance = ni_at_main_rate * Decimal("0.08") + ni_above_upper_limit * Decimal("0.02")
+        pennies = Decimal("0.01")
+        return (
+            (annual_tax / periods).quantize(pennies, rounding=ROUND_HALF_UP),
+            national_insurance.quantize(pennies, rounding=ROUND_HALF_UP),
+        )
 
 
 def normalize_project_type(value):

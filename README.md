@@ -120,7 +120,7 @@ Final Score: Type + Budget + Duration + Genre + Title (Ascending = Higher Priori
 
 1. Install Python dependencies with `pip install -r requirements.txt` and frontend dependencies with `cd frontend && npm install`.
 2. Configure `DJANGO_SECRET_KEY`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in the environment. The default database is PostgreSQL. Set `DJANGO_DEBUG=true` only for local development; set `DJANGO_SECURE_COOKIES=true` behind HTTPS in production.
-3. Run `python manage.py makemigrations core` once for a fresh checkout, then `python manage.py migrate`.
+3. Apply the checked-in schema with `python manage.py migrate`.
 4. Create an initial administrator with `python manage.py createsuperuser`, assign a tenant and the `ADMIN` role in `/admin/`, then run `python manage.py runserver`.
 5. In another terminal run `cd frontend && npm run dev` for the React interface. The dev server proxies `/api` to Django.
 6. Run the separate terminal interface with `python main.py` or `python manage.py cli`.
@@ -135,7 +135,7 @@ Final Score: Type + Budget + Duration + Genre + Title (Ascending = Higher Priori
 
 The queue uses a max-priority heap (negative score plus a stable counter). Scores start at 100 and apply project-type deductions (TV, Video, Film), budget, duration, genre, and title-length adjustments. Proposal budgets are checked against the maximum existing project budget cap for that tenant. The CLI intentionally displays scores; the web queue reveals them only when hovered or keyboard-focused.
 
-Payroll stores a `GB` tax-jurisdiction default, but it does not calculate PAYE or National Insurance automatically. UK tax amounts vary by tax year, region, pay frequency, and employee circumstances; configure and validate those statutory rules before using this for payroll.
+Payroll defaults to the 2026/27 UK tax year and the employee's configured UK nation. It calculates an estimate of standard PAYE income tax and employee Class 1 National Insurance (category A) for weekly or monthly gross pay, using the £12,570 personal allowance and the applicable Scotland or rest-of-UK income-tax bands. Pension contributions are recorded but are not applied as tax relief. This is not a full HMRC payroll engine: it does not handle cumulative year-to-date PAYE, non-standard tax codes, NI categories other than A, student loans, benefits, or other individual adjustments. Check the calculation against HMRC before using it to pay staff. Rates are sourced from [HMRC income-tax rates](https://www.gov.uk/income-tax-rates), [Scottish income-tax rates](https://www.gov.uk/scottish-income-tax), [National Insurance rates](https://www.gov.uk/national-insurance-rates-letters), and [NI category letters](https://www.gov.uk/national-insurance-rates-letters/category-letters).
 
 
 ---

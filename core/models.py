@@ -3,6 +3,14 @@ from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from decimal import Decimal
 
+
+class UKNation(models.TextChoices):
+    ENGLAND = "ENG", "England"
+    WALES = "WLS", "Wales"
+    NORTHERN_IRELAND = "NIR", "Northern Ireland"
+    SCOTLAND = "SCT", "Scotland"
+
+
 class Tenant(models.Model):
     name = models.CharField(max_length=255, unique=True)
     domain_restriction = models.CharField(max_length=100, help_text="e.g., encrypt.com")
@@ -19,6 +27,7 @@ class User(AbstractUser):
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name="users")
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.EMPLOYEE)
+    uk_nation = models.CharField(max_length=3, choices=UKNation.choices, default=UKNation.ENGLAND)
     is_ex_talent = models.BooleanField(default=False)
 
     def clean(self):
@@ -89,6 +98,12 @@ class Payroll(models.Model):
     national_insurance = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     pension_cont = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     tax_jurisdiction = models.CharField(max_length=2, default="GB")
+    uk_nation = models.CharField(max_length=3, choices=UKNation.choices, blank=True, default="")
+    tax_year = models.CharField(
+        max_length=7,
+        choices=[("2026/27", "2026/27")],
+        default="2026/27",
+    )
     pay_frequency = models.CharField(
         max_length=10, choices=PayFrequency.choices, default=PayFrequency.MONTHLY,
     )
@@ -98,6 +113,19 @@ class Payroll(models.Model):
     @property
     def net_pay(self):
         return self.gross_pay - (self.tax_deduction + self.national_insurance + self.pension_cont)
+
+    def save(self, *args, **kwargs):
+        from .services import UKPayrollCalculationService
+
+        if not self.uk_nation:
+            self.uk_nation = self.user.uk_nation
+        self.tax_deduction, self.national_insurance = UKPayrollCalculationService.calculate(
+            gross_pay=self.gross_pay,
+            pay_frequency=self.pay_frequency,
+            uk_nation=self.uk_nation,
+            tax_year=self.tax_year,
+        )
+        super().save(*args, **kwargs)
 
 
 class AuditLog(models.Model):

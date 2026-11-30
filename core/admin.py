@@ -45,7 +45,7 @@ class CustomUserAdmin(TenantScopedAdminMixin, UserAdmin):
     """Custom User Admin to display Tenant and Role attributes."""
 
     fieldsets = UserAdmin.fieldsets + (
-        ("Encrypt Workspace Info", {"fields": ("tenant", "role")}),
+        ("Encrypt Workspace Info", {"fields": ("tenant", "role", "uk_nation")}),
     )
     list_display = [
         "username",
@@ -100,8 +100,9 @@ class PodAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
 
 @admin.register(Payroll)
 class PayrollAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
-    list_display = ["user", "gross_pay", "tax_jurisdiction", "pay_frequency", "status"]
+    list_display = ["user", "gross_pay", "uk_nation", "tax_year", "pay_frequency", "status"]
     list_filter = ["tax_jurisdiction", "pay_frequency", "status"]
+    readonly_fields = ["tax_deduction", "national_insurance"]
 
 
 @admin.register(AuditLog)
