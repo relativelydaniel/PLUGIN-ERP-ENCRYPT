@@ -100,6 +100,18 @@ Final Score: Type + Budget + Duration + Genre + Title (Ascending = Higher Priori
 
 **Status**: Django API and React proposal workflow implemented
 
+Future phases will include:
+
+Algorithmic Greenlighting System: Upgraded proposal system utilising machine learning to predict project success based on historical data and market trends. (on top of heap priority queue)
+
+Analytics Dashboard: Real-time metrics for project performance, talent engagement, and financial health.
+
+International Talent: Multi-currency support, tax compliance, and global payroll integration for international creators.
+
+Smart Financial Ledger and Waterfall Distribution: Automated royalty and revenue distribution based on vesting schedules, project contributions, and IP ownership. 
+
+Escrow Management and Modelling: Secure handling of project funds, ensuring that payments are released only upon meeting predefined milestones and contractual obligations.
+
 
 **Technology Stack**
 - Backend: Django, Django REST Framework, PostgreSQL

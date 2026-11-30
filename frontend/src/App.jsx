@@ -20,23 +20,28 @@ async function api(path, options = {}) {
     credentials: "same-origin",
   });
   if (response.status === 204) return null;
+
   const responseText = await response.text();
   if (!responseText.trim()) {
-    throw new Error(`Server returned an empty response (HTTP ${response.status}).`);
+    throw new Error(
+      `Server returned an empty response for ${method} ${path} (HTTP ${response.status}).`,
+    );
   }
 
   let body;
   try {
     body = JSON.parse(responseText);
   } catch {
-    throw new Error(`Server returned a non-JSON response (HTTP ${response.status}).`);
+    throw new Error(
+      `Server returned a non-JSON response for ${method} ${path} (HTTP ${response.status}).`,
+    );
   }
 
   if (!response.ok) {
     const message = body?.detail || (
       body && typeof body === "object" ? Object.values(body).flat().join(" ") : ""
     );
-    throw new Error(message || `Request failed (HTTP ${response.status}).`);
+    throw new Error(message || `Request ${method} ${path} failed (HTTP ${response.status}).`);
   }
   return body;
 }
