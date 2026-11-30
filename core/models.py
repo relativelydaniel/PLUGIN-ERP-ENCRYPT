@@ -18,7 +18,7 @@ class User(AbstractUser):
         EMPLOYEE = 'EMPLOYEE', 'Periodic Employee / Rotating Subcontractor'
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name="users")
-    role = models.CharField(max_length=20, choices=Role.choices, default=Role.FREELANCER)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.EMPLOYEE)
     is_ex_talent = models.BooleanField(default=False)
 
     def clean(self):

@@ -139,3 +139,23 @@ class ProposalWorkflowTests(TestCase):
         payroll = Payroll.objects.create(user=self.creator, gross_pay=Decimal("1000.00"))
         self.assertEqual(payroll.tax_jurisdiction, "GB")
         self.assertEqual(payroll.pay_frequency, Payroll.PayFrequency.MONTHLY)
+
+    def test_session_login_requires_a_csrf_token(self):
+        client = APIClient(enforce_csrf_checks=True)
+        credentials = {
+            "username": "creator",
+            "password": "Secure-test-password-9",
+        }
+
+        rejected = client.post("/api/auth/login/", credentials, format="json")
+        self.assertEqual(rejected.status_code, 403)
+
+        client.get("/api/auth/csrf/")
+        csrf_token = client.cookies["csrftoken"].value
+        accepted = client.post(
+            "/api/auth/login/",
+            credentials,
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(accepted.status_code, 200)

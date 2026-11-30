@@ -26,6 +26,14 @@ class TenantScopedAdminMixin:
                 kwargs["queryset"] = Project.objects.filter(tenant_id=request.user.tenant_id)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if not request.user.is_superuser and request.user.tenant_id:
+            if db_field.remote_field.model is User:
+                kwargs["queryset"] = User.objects.filter(tenant_id=request.user.tenant_id)
+            elif db_field.remote_field.model is Project:
+                kwargs["queryset"] = Project.objects.filter(tenant_id=request.user.tenant_id)
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
     def save_model(self, request, obj, form, change):
         if not request.user.is_superuser and hasattr(obj, "tenant_id"):
             obj.tenant_id = request.user.tenant_id
